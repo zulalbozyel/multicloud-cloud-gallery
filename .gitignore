@@ -1,3 +1,5 @@
+.DS_Store
+**/.DS_Store
 .terraform/
 *.tfstate
 *.tfstate.*
@@ -6,3 +8,4 @@
 *-firebase-adminsdk-*.json
 .env
 __pycache__/
+*.pyc

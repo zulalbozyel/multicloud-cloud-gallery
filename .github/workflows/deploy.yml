@@ -3,6 +3,7 @@ name: Multi-Cloud CI/CD Pipeline
 on:
   push:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   terraform-aws:
@@ -22,6 +23,16 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: eu-north-1
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Package API Lambda dependencies
+        working-directory: .
+        run: |
+          pip install --no-cache-dir --no-compile -r backend/api/requirements.txt -t backend/api
+
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
 
@@ -30,6 +41,9 @@ jobs:
 
       - name: Terraform Apply
         run: terraform apply -auto-approve
+
+      - name: Show Terraform Outputs
+        run: terraform output
 
   deploy-frontend:
     name: Deploy Frontend to Firebase Hosting
@@ -46,3 +60,4 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           channelId: live
           projectId: zulal-multicloud-app
+          entryPoint: ./frontend

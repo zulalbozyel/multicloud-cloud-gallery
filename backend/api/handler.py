@@ -29,7 +29,8 @@ def get_db():
     global _db
     if not _db:
         secrets = get_secrets()
-        firebase_creds = json.loads(secrets["FIREBASE_SERVICE_ACCOUNT_JSON"])
+        raw_creds = secrets["FIREBASE_SERVICE_ACCOUNT_JSON"]
+        firebase_creds = json.loads(raw_creds) if isinstance(raw_creds, str) else raw_creds
         if not firebase_admin._apps:
             cred = credentials.Certificate(firebase_creds)
             firebase_admin.initialize_app(cred)

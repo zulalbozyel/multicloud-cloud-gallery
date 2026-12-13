@@ -128,6 +128,7 @@ resource "aws_s3_bucket_notification" "bucket_notification" {
   lambda_function {
     lambda_function_arn = aws_lambda_function.processor.arn
     events              = ["s3:ObjectCreated:*"]
+    filter_prefix       = "uploads/"
   }
 
   depends_on = [aws_lambda_permission.allow_s3]
@@ -138,15 +139,25 @@ data "archive_file" "api_zip" {
   type        = "zip"
   source_dir  = "${path.module}/../../backend/api"
   output_path = "${path.module}/api.zip"
+  excludes    = ["requirements.txt"]
+}
+
+resource "aws_s3_object" "api_zip" {
+  bucket = aws_s3_bucket.uploads.id
+  key    = "artifacts/api-${data.archive_file.api_zip.output_md5}.zip"
+  source = data.archive_file.api_zip.output_path
+  etag   = data.archive_file.api_zip.output_md5
 }
 
 resource "aws_lambda_function" "api" {
-  filename         = data.archive_file.api_zip.output_path
+  s3_bucket        = aws_s3_object.api_zip.bucket
+  s3_key           = aws_s3_object.api_zip.key
   function_name    = "${var.project_name}-api"
   role             = aws_iam_role.lambda_exec.arn
   handler          = "handler.lambda_handler"
   runtime          = "python3.11"
   source_code_hash = data.archive_file.api_zip.output_base64sha256
+  memory_size      = 512
   timeout          = 30
 
   environment {
