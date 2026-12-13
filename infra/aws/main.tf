@@ -109,7 +109,7 @@ resource "aws_lambda_function" "processor" {
   function_name    = "${var.project_name}-event-processor"
   role             = aws_iam_role.lambda_exec.arn
   handler          = "handler.lambda_handler"
-  runtime          = "python3.11"
+  runtime          = "python3.12"
   source_code_hash = data.archive_file.processor_zip.output_base64sha256
   timeout          = 15
 }
@@ -155,7 +155,7 @@ resource "aws_lambda_function" "api" {
   function_name    = "${var.project_name}-api"
   role             = aws_iam_role.lambda_exec.arn
   handler          = "handler.lambda_handler"
-  runtime          = "python3.11"
+  runtime          = "python3.12"
   source_code_hash = data.archive_file.api_zip.output_base64sha256
   memory_size      = 512
   timeout          = 30
@@ -174,9 +174,13 @@ resource "aws_apigatewayv2_api" "http_api" {
   protocol_type = "HTTP"
 
   cors_configuration {
-    allow_origins = ["*"]
+    allow_origins = [
+      "https://zulal-multicloud-app.web.app",
+      "https://zulal-multicloud-app.firebaseapp.com"
+    ]
     allow_methods = ["GET", "POST", "OPTIONS"]
     allow_headers = ["Content-Type", "Authorization"]
+    max_age       = 300
   }
 }
 
@@ -187,9 +191,15 @@ resource "aws_apigatewayv2_integration" "lambda_integration" {
   payload_format_version = "2.0"
 }
 
-resource "aws_apigatewayv2_route" "default_route" {
+resource "aws_apigatewayv2_route" "get_files" {
   api_id    = aws_apigatewayv2_api.http_api.id
-  route_key = "$default"
+  route_key = "GET /files"
+  target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
+}
+
+resource "aws_apigatewayv2_route" "post_files" {
+  api_id    = aws_apigatewayv2_api.http_api.id
+  route_key = "POST /files"
   target    = "integrations/${aws_apigatewayv2_integration.lambda_integration.id}"
 }
 

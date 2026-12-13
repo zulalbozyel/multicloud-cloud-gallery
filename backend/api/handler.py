@@ -48,12 +48,18 @@ def verify_entra_token(auth_header):
     signing_key = jwks_client.get_signing_key_from_jwt(token)
     return jwt.decode(token, signing_key.key, algorithms=["RS256"], audience=client_id, options={"verify_iss": False})
 
-def response(status_code, body):
+ALLOWED_ORIGINS = {
+    "https://zulal-multicloud-app.web.app",
+    "https://zulal-multicloud-app.firebaseapp.com",
+}
+
+def response(status_code, body, origin=None):
+    allow_origin = origin if origin in ALLOWED_ORIGINS else "https://zulal-multicloud-app.web.app"
     return {
         "statusCode": status_code,
         "headers": {
             "Content-Type": "application/json",
-            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Origin": allow_origin,
             "Access-Control-Allow-Headers": "Content-Type,Authorization",
             "Access-Control-Allow-Methods": "GET,POST,OPTIONS"
         },
@@ -61,53 +67,58 @@ def response(status_code, body):
     }
 
 def lambda_handler(event, context):
+    headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
+    origin = headers.get("origin")
     method = event.get("requestContext", {}).get("http", {}).get("method", "")
     if method == "OPTIONS":
-        return response(200, {"message": "OK"})
+        return response(200, {"message": "OK"}, origin)
 
     try:
-        headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
         user = verify_entra_token(headers.get("authorization"))
         user_email = user.get("preferred_username") or user.get("email") or user.get("sub")
     except Exception as e:
-        return response(401, {"error": f"Unauthorized: {str(e)}"})
+        return response(401, {"error": f"Unauthorized: {str(e)}"}, origin)
 
-    db = get_db()
+    try:
+        db = get_db()
 
-    if method == "GET":
-        docs = db.collection("files").order_by("uploaded_at", direction=firestore.Query.DESCENDING).limit(20).stream()
-        items = []
-        for doc in docs:
-            data = doc.to_dict()
-            data["download_url"] = s3_client.generate_presigned_url(
-                "get_object", Params={"Bucket": BUCKET_NAME, "Key": data["s3_key"]}, ExpiresIn=300
-            )
-            items.append(data)
-        return response(200, {"items": items})
+        if method == "GET":
+            docs = db.collection("files").order_by("uploaded_at", direction=firestore.Query.DESCENDING).limit(20).stream()
+            items = []
+            for doc in docs:
+                data = doc.to_dict()
+                data["download_url"] = s3_client.generate_presigned_url(
+                    "get_object", Params={"Bucket": BUCKET_NAME, "Key": data["s3_key"]}, ExpiresIn=300
+                )
+                items.append(data)
+            return response(200, {"items": items}, origin)
 
-    if method == "POST":
-        body = json.loads(event.get("body") or "{}")
-        filename = body.get("filename", "file.bin")
-        content_type = body.get("content_type", "application/octet-stream")
-        file_b64 = body.get("file_base64")
-        if not file_b64:
-            return response(400, {"error": "file_base64 is required"})
+        if method == "POST":
+            body = json.loads(event.get("body") or "{}")
+            filename = body.get("filename", "file.bin")
+            content_type = body.get("content_type", "application/octet-stream")
+            file_b64 = body.get("file_base64")
+            if not file_b64:
+                return response(400, {"error": "file_base64 is required"}, origin)
 
-        file_bytes = base64.b64decode(file_b64)
-        file_id = str(uuid.uuid4())
-        s3_key = f"uploads/{file_id}-{filename}"
+            file_bytes = base64.b64decode(file_b64)
+            file_id = str(uuid.uuid4())
+            s3_key = f"uploads/{file_id}-{filename}"
 
-        s3_client.put_object(Bucket=BUCKET_NAME, Key=s3_key, Body=file_bytes, ContentType=content_type)
+            s3_client.put_object(Bucket=BUCKET_NAME, Key=s3_key, Body=file_bytes, ContentType=content_type)
 
-        record = {
-            "id": file_id,
-            "filename": filename,
-            "s3_key": s3_key,
-            "size_bytes": len(file_bytes),
-            "uploaded_by": user_email,
-            "uploaded_at": datetime.now(timezone.utc).isoformat()
-        }
-        db.collection("files").document(file_id).set(record)
-        return response(201, {"message": "Uploaded successfully", "item": record})
+            record = {
+                "id": file_id,
+                "filename": filename,
+                "s3_key": s3_key,
+                "size_bytes": len(file_bytes),
+                "uploaded_by": user_email,
+                "uploaded_at": datetime.now(timezone.utc).isoformat()
+            }
+            db.collection("files").document(file_id).set(record)
+            return response(201, {"message": "Uploaded successfully", "item": record}, origin)
 
-    return response(405, {"error": "Method not allowed"})
+        return response(405, {"error": "Method not allowed"}, origin)
+    except Exception as e:
+        print(f"Unhandled error: {repr(e)}")
+        return response(500, {"error": f"Server error: {str(e)}"}, origin)

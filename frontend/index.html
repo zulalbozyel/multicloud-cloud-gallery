@@ -37,48 +37,77 @@
   </div>
   <script>
     const ENTRA_CLIENT_ID = "c242ead1-b93d-4c25-8ae1-831928c74fa7";
-    const API_URL = "https://40w4ctmj5i.execute-api.eu-north-1.amazonaws.com";
+    const API_BASE_URL = "https://40w4ctmj5i.execute-api.eu-north-1.amazonaws.com".replace(/\/+$/, "");
+    const FILES_API_URL = `${API_BASE_URL}/files`;
     const msalInstance = new msal.PublicClientApplication({
       auth: { clientId: ENTRA_CLIENT_ID, authority: "https://login.microsoftonline.com/common", redirectUri: window.location.origin }
     });
     let idToken = null;
     async function signIn() {
-      const loginResp = await msalInstance.loginPopup({ scopes: ["openid", "profile", "email"] });
-      idToken = loginResp.idToken;
-      document.getElementById("user-info").innerText = `Hoş geldin, ${loginResp.account.username}`;
-      document.getElementById("login-btn").style.display = "none";
-      document.getElementById("app-section").style.display = "block";
-      loadFiles();
+      try {
+        const loginResp = await msalInstance.loginPopup({ scopes: ["openid", "profile", "email"] });
+        idToken = loginResp.idToken;
+        document.getElementById("user-info").innerText = `Hoş geldin, ${loginResp.account.username}`;
+        document.getElementById("login-btn").style.display = "none";
+        document.getElementById("app-section").style.display = "block";
+        await loadFiles();
+      } catch (err) {
+        document.getElementById("user-info").innerText = `Giriş hatası: ${err.message || err}`;
+      }
     }
     async function loadFiles() {
-      const res = await fetch(API_URL, { headers: { "Authorization": `Bearer ${idToken}` } });
-      const data = await res.json();
-      document.getElementById("file-list").innerHTML = (data.items || []).map(item => `
-        <div class="item">
-          <div><strong>${item.filename}</strong><br/><small>${item.uploaded_by} • ${(item.size_bytes / 1024).toFixed(1)} KB</small></div>
-          <a href="${item.download_url}" target="_blank">Görüntüle</a>
-        </div>`).join("");
+      const listEl = document.getElementById("file-list");
+      const statusEl = document.getElementById("status");
+      try {
+        const res = await fetch(FILES_API_URL, { headers: { "Authorization": `Bearer ${idToken}` } });
+        if (!res.ok) {
+          const errText = await res.text();
+          listEl.innerText = `Liste yüklenemedi (${res.status}): ${errText}`;
+          return;
+        }
+        const data = await res.json();
+        const items = data.items || [];
+        if (!items.length) {
+          listEl.innerText = "Henüz yüklenmiş dosya yok.";
+          return;
+        }
+        listEl.innerHTML = items.map(item => `
+          <div class="item">
+            <div><strong>${item.filename}</strong><br/><small>${item.uploaded_by} • ${(item.size_bytes / 1024).toFixed(1)} KB</small></div>
+            <a href="${item.download_url}" target="_blank">Görüntüle</a>
+          </div>`).join("");
+      } catch (err) {
+        statusEl.innerText = `Dosyalar listelenirken ağ/CORS hatası oluştu: ${err.message || err}`;
+      }
     }
     async function uploadFile() {
       const input = document.getElementById("file-input");
+      const statusEl = document.getElementById("status");
       if (!input.files.length) return;
       const file = input.files[0];
-      document.getElementById("status").innerText = "Yükleniyor...";
+      statusEl.innerText = "Yükleniyor...";
       const reader = new FileReader();
+      reader.onerror = () => {
+        statusEl.innerText = "Dosya okunurken hata oluştu.";
+      };
       reader.onload = async () => {
-        const base64Data = reader.result.split(",")[1];
-        const res = await fetch(API_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${idToken}` },
-          body: JSON.stringify({ filename: file.name, content_type: file.type, file_base64: base64Data })
-        });
-        if (res.ok) {
-          gtag('event', 'upload_file', { file_name: file.name, file_size: file.size });
-          document.getElementById("status").innerText = "Başarıyla yüklendi ve GA4 eventi gönderildi!";
-          loadFiles();
-        } else {
-          const errText = await res.text();
-          document.getElementById("status").innerText = `Hata oluştu (${res.status}): ${errText}`;
+        try {
+          const base64Data = reader.result.split(",")[1];
+          const res = await fetch(FILES_API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Authorization": `Bearer ${idToken}` },
+            body: JSON.stringify({ filename: file.name, content_type: file.type, file_base64: base64Data })
+          });
+          if (res.ok) {
+            gtag('event', 'upload_file', { file_name: file.name, file_size: file.size });
+            statusEl.innerText = "Başarıyla yüklendi ve GA4 eventi gönderildi!";
+            await loadFiles();
+          } else {
+            const errText = await res.text();
+            statusEl.innerText = `Hata oluştu (${res.status}): ${errText}`;
+          }
+        } catch (err) {
+          statusEl.innerText = `Yükleme sırasında ağ/CORS hatası oluştu: ${err.message || err}`;
         }
       };
       reader.readAsDataURL(file);

@@ -38,12 +38,21 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'
 
       - name: Package API Lambda dependencies
         working-directory: .
         run: |
-          pip install --no-cache-dir --no-compile -r backend/api/requirements.txt -t backend/api
+          pip install \
+            --no-cache-dir \
+            --no-compile \
+            --platform manylinux_2_28_x86_64 \
+            --platform manylinux2014_x86_64 \
+            --implementation cp \
+            --python-version 3.12 \
+            --only-binary=:all: \
+            -r backend/api/requirements.txt \
+            -t backend/api
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
