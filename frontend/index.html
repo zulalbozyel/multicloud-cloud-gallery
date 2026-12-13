@@ -36,8 +36,8 @@
     <div id="file-list"></div>
   </div>
   <script>
-    const ENTRA_CLIENT_ID = "<ENTRA_CLIENT_ID>";
-    const API_URL = "<API_GATEWAY_URL>";
+    const ENTRA_CLIENT_ID = "c242ead1-b93d-4c25-8ae1-831928c74fa7";
+    const API_URL = "https://40w4ctmj5i.execute-api.eu-north-1.amazonaws.com";
     const msalInstance = new msal.PublicClientApplication({
       auth: { clientId: ENTRA_CLIENT_ID, authority: "https://login.microsoftonline.com/common", redirectUri: window.location.origin }
     });
@@ -76,7 +76,10 @@
           gtag('event', 'upload_file', { file_name: file.name, file_size: file.size });
           document.getElementById("status").innerText = "Başarıyla yüklendi ve GA4 eventi gönderildi!";
           loadFiles();
-        } else { document.getElementById("status").innerText = "Hata oluştu."; }
+        } else {
+          const errText = await res.text();
+          document.getElementById("status").innerText = `Hata oluştu (${res.status}): ${errText}`;
+        }
       };
       reader.readAsDataURL(file);
     }
