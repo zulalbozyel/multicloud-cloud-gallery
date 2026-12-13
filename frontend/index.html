@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi-Cloud Galeri</title>
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-ZFDGP1YX0P"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-ZFDGP1YX0P');
+  </script>
+  <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 20px; background: #0f172a; color: #f8fafc; }
+    .card { background: #1e293b; padding: 20px; border-radius: 12px; margin-bottom: 20px; }
+    button { background: #3b82f6; color: white; border: none; padding: 10px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    .item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #334155; }
+    a { color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <h1>Multi-Cloud Dosya & Fotoğraf Galerisi</h1>
+  <p>Frontend: Firebase Hosting | DB: GCP Firestore | API & Storage: AWS Lambda + S3</p>
+  <div class="card" id="auth-section">
+    <button id="login-btn" onclick="signIn()">Microsoft Entra ID ile Giriş Yap</button>
+    <span id="user-info" style="margin-left: 12px;"></span>
+  </div>
+  <div class="card" id="app-section" style="display:none;">
+    <h3>Yeni Dosya Yükle (AWS S3 + GCP Firestore)</h3>
+    <input type="file" id="file-input" />
+    <button onclick="uploadFile()">Yükle</button>
+    <p id="status"></p>
+    <h3>Yüklenen Dosyalar</h3>
+    <div id="file-list"></div>
+  </div>
+  <script>
+    const ENTRA_CLIENT_ID = "<ENTRA_CLIENT_ID>";
+    const API_URL = "<API_GATEWAY_URL>";
+    const msalInstance = new msal.PublicClientApplication({
+      auth: { clientId: ENTRA_CLIENT_ID, authority: "https://login.microsoftonline.com/common", redirectUri: window.location.origin }
+    });
+    let idToken = null;
+    async function signIn() {
+      const loginResp = await msalInstance.loginPopup({ scopes: ["openid", "profile", "email"] });
+      idToken = loginResp.idToken;
+      document.getElementById("user-info").innerText = `Hoş geldin, ${loginResp.account.username}`;
+      document.getElementById("login-btn").style.display = "none";
+      document.getElementById("app-section").style.display = "block";
+      loadFiles();
+    }
+    async function loadFiles() {
+      const res = await fetch(API_URL, { headers: { "Authorization": `Bearer ${idToken}` } });
+      const data = await res.json();
+      document.getElementById("file-list").innerHTML = (data.items || []).map(item => `
+        <div class="item">
+          <div><strong>${item.filename}</strong><br/><small>${item.uploaded_by} • ${(item.size_bytes / 1024).toFixed(1)} KB</small></div>
+          <a href="${item.download_url}" target="_blank">Görüntüle</a>
+        </div>`).join("");
+    }
+    async function uploadFile() {
+      const input = document.getElementById("file-input");
+      if (!input.files.length) return;
+      const file = input.files[0];
+      document.getElementById("status").innerText = "Yükleniyor...";
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const base64Data = reader.result.split(",")[1];
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Authorization": `Bearer ${idToken}` },
+          body: JSON.stringify({ filename: file.name, content_type: file.type, file_base64: base64Data })
+        });
+        if (res.ok) {
+          gtag('event', 'upload_file', { file_name: file.name, file_size: file.size });
+          document.getElementById("status").innerText = "Başarıyla yüklendi ve GA4 eventi gönderildi!";
+          loadFiles();
+        } else { document.getElementById("status").innerText = "Hata oluştu."; }
+      };
+      reader.readAsDataURL(file);
+    }
+  </script>
+</body>
+</html>
