@@ -16,12 +16,35 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: eu-north-1
+      - name: Configure and Verify AWS credentials
+        env:
+          RAW_AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          RAW_AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          python3 - <<'EOF'
+          import os
+          ak = os.environ.get("RAW_AWS_ACCESS_KEY_ID", "")
+          sk = os.environ.get("RAW_AWS_SECRET_ACCESS_KEY", "")
+          ak_clean = ak.strip().strip('"').strip("'")
+          sk_clean = sk.strip().strip('"').strip("'")
+          if ak_clean:
+              print(f"::add-mask::{ak_clean}")
+          if sk_clean:
+              print(f"::add-mask::{sk_clean}")
+          has_quotes = ('"' in sk) or ("'" in sk)
+          has_newline = ("\n" in sk) or ("\r" in sk)
+          has_ws = (sk != sk.strip())
+          print(f"AK raw_len={len(ak)} clean_len={len(ak_clean)} starts_AKIA={ak_clean.startswith('AKIA')}")
+          print(f"SK raw_len={len(sk)} clean_len={len(sk_clean)} has_whitespace={has_ws} has_quotes={has_quotes} has_newline={has_newline}")
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"AWS_ACCESS_KEY_ID={ak_clean}\n")
+              f.write(f"AWS_SECRET_ACCESS_KEY={sk_clean}\n")
+              f.write("AWS_DEFAULT_REGION=eu-north-1\n")
+              f.write("AWS_REGION=eu-north-1\n")
+          EOF
+
+      - name: Verify AWS STS Identity
+        run: aws sts get-caller-identity
 
       - name: Setup Python
         uses: actions/setup-python@v5
