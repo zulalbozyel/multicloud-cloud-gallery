@@ -4,13 +4,20 @@ import os
 import uuid
 from datetime import datetime, timezone
 import boto3
+from botocore.config import Config
 import firebase_admin
 from firebase_admin import credentials, firestore
 import jwt
 from jwt import PyJWKClient
 
-secrets_client = boto3.client("secretsmanager")
-s3_client = boto3.client("s3")
+AWS_REGION = os.environ.get("AWS_REGION", "eu-north-1")
+secrets_client = boto3.client("secretsmanager", region_name=AWS_REGION)
+s3_client = boto3.client(
+    "s3",
+    region_name=AWS_REGION,
+    endpoint_url=f"https://s3.{AWS_REGION}.amazonaws.com",
+    config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
+)
 
 SECRET_ARN = os.environ["APP_SECRET_ARN"]
 BUCKET_NAME = os.environ["UPLOAD_BUCKET_NAME"]
