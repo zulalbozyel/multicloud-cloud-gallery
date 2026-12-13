@@ -2,7 +2,7 @@
 
 ## Demo Video
 
-- **[Demo Videosunu İzle (Max 10 Dk)](VIDEO_LINKI_BURAYA_GELECEK)**
+- **[Demo Videosunu İzle (Max 10 Dk)](https://youtu.be/hZTTwlf2SWE)**
 - **Canlı Uygulama (Live URL):** https://zulal-multicloud-app.web.app
 - **GitHub Deposu:** https://github.com/zulalbozyel/multicloud-cloud-gallery
 
